@@ -9,18 +9,52 @@ import {
 } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import type { Route } from "./+types/create-survey";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import {
+  useWriteContract,
+  useWaitForTransactionReceipt,
+  useAccount,
+} from "wagmi";
+import { SURVEY_FACTORY, SURVEY_FACTORY_ABI } from "../constant";
+import { decodeEventLog, parseEther } from "viem";
+import { form, hardhat } from "viem/chains";
+import { supabase } from "~/postgres/supaclient";
 
-/*
 export const action = async ({ request }: Route.ActionArgs) => {
   const formData = await request.formData();
-  console.log(formData);
+  const metadata = JSON.parse(formData.get("metadata") as string);
+  const imageFile = formData.get("image") as File;
+
+  const { data, error } = await supabase.storage
+    .from("images")
+    .upload(metadata.id, imageFile);
+  if (!error) {
+    const publicUrl = await supabase.storage
+      .from("images")
+      .getPublicUrl(data.path);
+    await supabase.from("survey").insert({
+      id: metadata.id,
+      title: metadata.title,
+      description: metadata.description,
+      target_number: metadata.targetNumber,
+      reward_amount: metadata.rewardAmount,
+      image: publicUrl.data.publicUrl,
+      questions: metadata.questions,
+      owner: metadata.owner,
+    });
+  }
 };
-*/
 
 export default function CreateSurvey() {
   const [options, setOptions] = useState([1]);
   const [image, setImage] = useState("");
+  const [formImage, setFormImage] = useState<File>();
+  const { data: hash, writeContract } = useWriteContract();
+  const { data: receipt, isFetched } = useWaitForTransactionReceipt({
+    hash,
+  });
+  const [surveyMeta, setSurveyMeta] = useState({});
+  const { address } = useAccount();
 
   const uploadFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
@@ -53,14 +87,72 @@ export default function CreateSurvey() {
     options: string[];
   }
   const createSurvey = (e: React.FormEvent<HTMLFormElement>) => {
-    const questions: Question[] = [];
     const formData = new FormData(e.currentTarget);
     const questionsData = formData.getAll("q") as string[];
-    questionsData.map((q, i) => {
+    const questions = questionsData.map((q, i) => {
       const options = formData.getAll(i.toString()) as string[];
-      questions.push({ question: q, options });
+      return { question: q, options } as const;
+    });
+    const title = formData.get("title") as string;
+    const description = formData.get("description") as string;
+    const targetNumber = formData.get("target") as string;
+    const poolSize = formData.get("pool") as string;
+    const formImg = formData.get("image") as File;
+    setFormImage(formImg);
+
+    writeContract({
+      chainId: hardhat.id,
+      address: SURVEY_FACTORY,
+      abi: SURVEY_FACTORY_ABI,
+      functionName: "createSurvey",
+      args: [
+        {
+          title,
+          description,
+          targetNumber: BigInt(targetNumber),
+          questions,
+        },
+      ],
+      value: parseEther(poolSize),
+    });
+    setSurveyMeta({
+      title,
+      description,
+      targetNumber,
+      rewardAmount: Number(poolSize) / Number(targetNumber),
+      questions,
+      owner: address,
     });
   };
+
+  useEffect(() => {
+    if (!isFetched || !receipt || !formImage) return;
+    const callAction = async () => {
+      let contractAddress;
+      for (const log of receipt?.logs) {
+        const event = decodeEventLog({
+          abi: SURVEY_FACTORY_ABI,
+          data: log.data,
+          topics: log.topics,
+        });
+        if (event.eventName === "SurveyCreated") {
+          contractAddress = event.args[0];
+        }
+      }
+      const formData = new FormData();
+      const newSurveyMeta = {
+        ...surveyMeta,
+        id: contractAddress,
+      };
+      formData.append("metadata", JSON.stringify(newSurveyMeta));
+      formData.append("image", formImage);
+      await fetch("/survey/create", {
+        method: "post",
+        body: formData,
+      });
+    };
+    callAction();
+  }, [receipt]);
 
   return (
     <div className="flex justify-center w-full">
@@ -73,15 +165,22 @@ export default function CreateSurvey() {
         </CardHeader>
         <CardContent>
           <Form onSubmit={(e) => createSurvey(e)} encType="multipart/form-data">
-            <label className="flex flex-col mb-2">
+            <label className="flex flex-col mb-4">
               <h1 className="font-bold">Title</h1>
               <Input type="text" name="title" />
             </label>
-            <label className="flex flex-col mb-2">
+            <label className="flex flex-col mb-4">
               <h1 className="font-bold">Description</h1>
               <Input type="text" name="description" />
             </label>
-
+            <label className="flex flex-col mb-4">
+              <h1 className="font-bold">Target Number</h1>
+              <Input type="number" name="target" />
+            </label>
+            <label className="flex flex-col mb-4">
+              <h1 className="font-bold">Reward Pool Size</h1>
+              <Input type="number" name="pool" placeholder="ex) 50(ETH)" />
+            </label>
             <h1 className="font-bold">Questions</h1>
             {options.map((n, i) => (
               <div className="mb-4">
@@ -91,6 +190,7 @@ export default function CreateSurvey() {
                     <div className="flex items-center">
                       {j == n - 1 && j != 0 ? (
                         <Button
+                          type="button"
                           onClick={() => deleteOption(i)}
                           className="h-8 w-8 rounded-full mr-1 bg-red-200"
                         >
@@ -106,6 +206,7 @@ export default function CreateSurvey() {
                       />
                       {j == n - 1 && (
                         <Button
+                          type="button"
                           onClick={() => addOption(i)}
                           className="h-8 w-8 rounded-full ml-1 bg-gray-300"
                         >
@@ -119,12 +220,14 @@ export default function CreateSurvey() {
             ))}
             <div className="flex justify-center items-center mb-4">
               <Button
+                type="button"
                 onClick={() => deleteQuestion()}
                 className="h-8 w-8 rounded-full mr-1 bg-red-200"
               >
                 -
               </Button>
               <Button
+                type="button"
                 onClick={() => addQuestion()}
                 className="h-8 w-8 rounded-full mr-1 bg-gray-300"
               >
