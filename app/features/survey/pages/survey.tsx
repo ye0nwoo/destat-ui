@@ -10,39 +10,47 @@ import {
 import { Button } from "~/components/ui/button";
 import { Form, Link } from "react-router";
 import MessageBubble from "../components/message-bubble";
+import { Input } from "~/components/ui/input";
+import type { Route } from "./+types/survey";
+
+export const action = async ({ request }: Route.ActionArgs) => {
+  const formData = await request.formData();
+  const answers = Object.fromEntries(formData);
+  console.log(Object.values(answers).map((str) => Number(str)));
+};
 
 interface Questions {
   question: string;
-  opetions: string[];
+  options: string[];
 }
 const questions: Questions[] = [
   {
     question: "가장 선호하는 프론트엔드 개발 기술은 무엇인가요?",
-    opetions: ["React", "Vue.js", "Angular", "Svelte"],
+    options: ["React", "Vue.js", "Angular", "Svelte"],
   },
   {
     question: "평소 개발할 때 주로 사용하는 주력 운영체제(OS)는 무엇인가요?",
-    opetions: ["macOS", "Windows", "Linux", "ChromeOS"],
+    options: ["macOS", "Windows", "Linux", "ChromeOS"],
   },
   {
     question: "가장 선호하는 코드 에디터 또는 IDE는 무엇인가요?",
-    opetions: ["VS Code", "WebStorm", "Vim", "IntelliJ IDEA"],
+    options: ["VS Code", "WebStorm", "Vim", "IntelliJ IDEA"],
   },
   {
     question: "가장 선호하는 백엔드 언어는 무엇인가요?",
-    opetions: ["Node.js (JavaScript/TypeScript)", "Python", "Java", "Go"],
+    options: ["Node.js (JavaScript/TypeScript)", "Python", "Java", "Go"],
   },
   {
     question: "버전 관리 시스템으로 주로 어떤 것을 사용하시나요?",
-    opetions: ["Git / GitHub", "GitLab", "Bitbucket", "SVN"],
+    options: ["Git / GitHub", "GitLab", "Bitbucket", "SVN"],
   },
   {
     question: "주로 이용하는 AI 코딩 보조 도구가 있으신가요?",
-    opetions: ["GitHub Copilot", "ChatGPT", "Claude", "사용하지 않음"],
+    options: ["GitHub Copilot", "ChatGPT", "Claude", "사용하지 않음"],
   },
   {
     question: "가장 선호하는 CSS 스타일링 방식은 무엇인가요?",
-    opetions: [
+    options: [
       "Tailwind CSS",
       "Styled Components",
       "CSS Modules",
@@ -51,11 +59,11 @@ const questions: Questions[] = [
   },
   {
     question: "선호하는 프로젝트 배포 및 호스팅 플랫폼은 어디인가요?",
-    opetions: ["Vercel", "Netlify", "AWS", "GitHub Pages"],
+    options: ["Vercel", "Netlify", "AWS", "GitHub Pages"],
   },
   {
     question: "개발 공부를 할 때 주로 어떤 방식을 선호하시나요?",
-    opetions: [
+    options: [
       "공식문서 및 텍스트 독학",
       "유튜브 및 온라인 강의",
       "부트캠프 및 오프라인 모임",
@@ -64,7 +72,7 @@ const questions: Questions[] = [
   },
   {
     question: "가장 중요하게 생각하는 개발자 역량은 무엇인가요?",
-    opetions: [
+    options: [
       "문제 해결 능력",
       "코드 가독성 및 유지보수성",
       "새로운 기술 습득 속도",
@@ -85,28 +93,55 @@ export default function Survey() {
             This is a simple survey. Let's join to get Rewards
           </CardDescription>
         </CardHeader>
-        <CardContent className="obverflow-y-auto h-[70vh]">
-          <h1 className="font-semibold text-xl pb-4">Survey Progress</h1>
-          <div className="gap-5 grid grid-cols-2">
-            {questions.map((q, i) => (
-              <div className="flex flex-col">
-                <h1 className="font-bold">{q.question}</h1>
-                <div className="flex flex-col pl-2 gap-1">
-                  {q.opetions.map((o, j) => (
-                    <div className="flex flex-row justify-center items-center relative">
-                      <div className="left-2 absolute text-xs font-semibold">
-                        {o}
+        {true ? (
+          <CardContent className="obverflow-y-auto h-[70vh]">
+            <h1 className="font-semibold text-xl pb-4">Survey Progress</h1>
+            <div className="gap-5 grid grid-cols-2">
+              {questions.map((q, i) => (
+                <div className="flex flex-col">
+                  <h1 className="font-bold">{q.question}</h1>
+                  <div className="flex flex-col pl-2 gap-1">
+                    {q.options.map((o, j) => (
+                      <div className="flex flex-row justify-center items-center relative">
+                        <div className="left-2 absolute text-xs font-semibold">
+                          {o}
+                        </div>
+                        <div className="w-full bg-gray-200 h-5 rounded-full">
+                          <div className="bg-blue-400 w-14 h-5 rounded-full"></div>
+                        </div>
                       </div>
-                      <div className="w-full bg-gray-200 h-5 rounded-full">
-                        <div className="bg-blue-400 w-14 h-5 rounded-full"></div>
-                      </div>
-                    </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        ) : (
+          <CardContent>
+            <Form method="post" className="grid grid-cols-2">
+              {questions.map((q, i) => (
+                <div className="flex flex-col">
+                  <span className="mt-5 mb-1">{q.question}</span>
+                  {q.options.map((o, j) => (
+                    <label className="flex items-center gap-1">
+                      <Input
+                        type="radio"
+                        name={i.toString()}
+                        value={j.toString()}
+                        className="hidden peer"
+                      ></Input>
+                      <span className="w-4 h-4 rounded-full border-2 peer-checked:bg-primary"></span>
+                      <span className="font-semibold">{o}</span>
+                    </label>
                   ))}
                 </div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
+              ))}
+              <Button type="submit" className="w-full mt-5">
+                Submit
+              </Button>
+            </Form>
+          </CardContent>
+        )}
       </Card>
 
       <Card className="col-span-1 flex flex-col">
