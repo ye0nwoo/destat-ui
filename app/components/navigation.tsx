@@ -57,7 +57,7 @@ export default function Navigation() {
                 <li>
                   {/* @ts-ignore */}
                   <NavigationMenuLink asChild>
-                    <Link to="/">
+                    <Link to="/survey/create">
                       <div className="text-sm leading-none font-medium">
                         Create survey
                       </div>
